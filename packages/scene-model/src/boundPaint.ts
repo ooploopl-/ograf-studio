@@ -16,6 +16,11 @@ import { isLayerRuleProperty } from './layerRuleProperties';
 import { normalizeTicker } from './ticker';
 import { createLayerEffects } from './factory';
 import { effectParameterValue, parseEffectProperty, withEffectParameter } from './effectStack';
+import {
+  applyScene3DAnimationValues,
+  getScene3DAnimationValue,
+  parseScene3DAnimationProperty,
+} from './scene3d';
 
 const NUMERIC_TEXT_PROPERTIES = new Set([
   'fontSize',
@@ -133,6 +138,36 @@ export function applyElementDataValue(element: Element, property: string, value:
     if (element.type !== 'text' || !element.clock) return element;
     const clock = clockSettingsWithData(element.clock, clockSetting, value);
     return clock ? { ...element, clock } : element;
+  }
+  if (element.type === 'scene3d' && parseScene3DAnimationProperty(property)) {
+    const parsed = parseScene3DAnimationProperty(property)!;
+    if (
+      parsed.domain === 'material' &&
+      parsed.field === 'param' &&
+      !parsed.component &&
+      typeof value === 'string'
+    ) {
+      return {
+        ...element,
+        materials: element.materials.map((mat) =>
+          mat.id === parsed.materialId && mat.graph
+            ? {
+                ...mat,
+                graph: {
+                  ...mat.graph,
+                  parameters: mat.graph.parameters.map((p) =>
+                    p.name === parsed.paramName ? { ...p, value } : p,
+                  ),
+                },
+              }
+            : mat,
+        ),
+      };
+    }
+    const numeric = typeof value === 'boolean' ? (value ? 1 : 0) : Number(value);
+    return Number.isFinite(numeric)
+      ? applyScene3DAnimationValues(element, { [property]: numeric })
+      : element;
   }
   if (element.type === 'chart' && property === 'data') {
     return { ...element, data: parseChartData(value) };
@@ -313,6 +348,9 @@ export function readElementDataValue(element: Element, property: string): unknow
   const clockSetting = clockDataSetting(property);
   if (clockSetting)
     return element.type === 'text' && element.clock ? element.clock[clockSetting] : undefined;
+  if (element.type === 'scene3d' && parseScene3DAnimationProperty(property)) {
+    return getScene3DAnimationValue(element, property);
+  }
   if (element.type === 'chart' && property === 'data') return JSON.stringify(element.data);
   if (
     property === 'dropShadowColor' ||

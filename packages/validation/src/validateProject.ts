@@ -16,6 +16,7 @@ import {
   getElementShaderPaint,
   getElementShaderPaints,
   migrateShaderBindingTarget,
+  parseScene3DAnimationProperty,
   parseShaderAnimationProperty,
   shaderAnimationPropertySpec,
   shaderAnimationValueErrors,
@@ -26,6 +27,9 @@ import {
   tickerErrors,
   applyElementDataValue,
   elementAssetReferences,
+  isSafePackagePath,
+  scene3dAssetReferences,
+  validateScene3DElement,
   walkElementContents,
   readElementDataValue,
   validateClockTimerSettings,
@@ -247,8 +251,13 @@ function validateComponentLink(layer: Layer, owner: string, errors: string[]): v
 
 function validateAsset(asset: Asset, owner: string, errors: string[]): void {
   if (!componentIdValid(asset.id)) errors.push(`${owner} asset ID is invalid.`);
-  if (typeof asset.dataUri !== 'string' || !asset.dataUri.startsWith('data:'))
-    errors.push(`${owner} asset "${asset.name}" must contain a data URI.`);
+  const hasSourcePath = typeof asset.sourcePath === 'string' && asset.sourcePath.length > 0;
+  if (hasSourcePath && !isSafePackagePath(asset.sourcePath!))
+    errors.push(`${owner} asset "${asset.name}" source path must be a safe relative path.`);
+  if (!hasSourcePath && (typeof asset.dataUri !== 'string' || !asset.dataUri.startsWith('data:')))
+    errors.push(
+      `${owner} asset "${asset.name}" must contain a data URI or a relative source path.`,
+    );
   if (asset.kind === 'font' && !asset.fontFamily?.trim())
     errors.push(`${owner} font asset "${asset.name}" requires a font family name.`);
   if (
@@ -1217,7 +1226,8 @@ function validateComposition(composition: Composition, errors: string[], warning
         propertyKeys.length === 0 &&
         property !== 'sourceFrame' &&
         !parseShaderAnimationProperty(property) &&
-        !parseModifierProperty(property)
+        !parseModifierProperty(property) &&
+        !parseScene3DAnimationProperty(property)
       ) {
         errors.push(`${prefix}: layer "${layer.name}" property "${property}" has no keys.`);
       }
@@ -2411,6 +2421,13 @@ function validateComposition(composition: Composition, errors: string[], warning
         errors.push(
           `${prefix}: Lottie layer "${layer.name}" speed must be finite and non-negative.`,
         );
+      }
+    } else if (layer.element.type === 'scene3d') {
+      for (const err of validateScene3DElement(layer.element)) {
+        errors.push(`${prefix}: 3D scene layer "${layer.name}": ${err}`);
+      }
+      for (const ref of scene3dAssetReferences(layer.element)) {
+        validateAssetReference(ref, `3D scene layer "${layer.name}"`);
       }
     } else if (layer.element.type === 'audio') {
       if (!layer.element.src) errors.push(`${prefix}: audio layer "${layer.name}" has no source.`);

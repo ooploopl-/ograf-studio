@@ -5,6 +5,7 @@ export interface ResourceAssetsByKind {
   media: Asset[];
   audio: Asset[];
   fonts: Asset[];
+  models3d: Asset[];
   sources: Asset[];
 }
 
@@ -14,6 +15,7 @@ export function partitionResourceAssets(assets: readonly Asset[]): ResourceAsset
     media: assets.filter((asset) => asset.kind === 'media'),
     audio: assets.filter((asset) => asset.kind === 'audio'),
     fonts: assets.filter((asset) => asset.kind === 'font'),
+    models3d: assets.filter((asset) => asset.kind === 'model3d'),
     sources: assets.filter((asset) => asset.kind === 'source'),
   };
 }
@@ -27,6 +29,7 @@ export function resourceTreeBranchCounts(composition: Composition) {
     media: assets.media.length,
     audio: assets.audio.length,
     fonts: assets.fonts.length,
+    models3d: assets.models3d.length,
     sources: assets.sources.length,
   };
 }

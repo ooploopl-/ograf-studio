@@ -38,7 +38,8 @@ function fixture(kind: NewLayerKind = 'text') {
     layer.element.type === 'shader' ||
     layer.element.type === 'audio' ||
     layer.element.type === 'chart' ||
-    layer.element.type === 'ticker'
+    layer.element.type === 'ticker' ||
+    layer.element.type === 'scene3d'
   )
     throw new Error('Expected canonical paintable object.');
   layer.element.fill = createShaderPaint({ name: 'Shared name' });

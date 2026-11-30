@@ -9,6 +9,7 @@ import type { DockPaneId } from './dockModel';
 import { NumericScrubController } from '../components/NumericScrubController';
 import { PatternDialogHost } from '../panels/PatternResources';
 import { ShaderResourceEditorHost } from '../panels/ShaderResources';
+import { TslMaterialGraphDialogHost } from '../panels/TslMaterialGraphDialogHost';
 import { ComponentEditorDialogHost } from '../panels/ComponentEditorDialog';
 import { WorkspaceDialogHost } from '../components/WorkspaceDialogs';
 import { CertifiedPackageSaveDialogHost } from '../components/CertifiedPackageSaveDialog';
@@ -127,6 +128,7 @@ export function AppShell() {
         <NumericScrubController />
         <PatternDialogHost />
         <ShaderResourceEditorHost />
+        <TslMaterialGraphDialogHost />
         <ComponentEditorDialogHost />
         <WorkspaceDialogHost />
         <CertifiedPackageSaveDialogHost />

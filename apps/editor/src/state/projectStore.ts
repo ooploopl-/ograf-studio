@@ -195,6 +195,7 @@ import {
   EFFECT_ANIMATION_PROPERTIES,
   type AnimatableLayerProperty,
   type Asset,
+  type Material3DResource,
   type TestDataRundown,
   testRundownErrors,
   type AudioElement,
@@ -217,6 +218,7 @@ import {
   type ImageSequenceElement,
   type LottieElement,
   type MediaCue,
+  type Scene3DElement,
   type ShaderElement,
   type ShaderPaint,
   type ShaderPaintSlot,
@@ -272,6 +274,7 @@ import { planLifecycleRetime, type LifecycleRetimePlan } from './lifecycleRetime
 import { buildSvgBundle } from './svgBundleImport';
 import { placeImages, prepareImage, readImageSize, type ImagePlacement } from './imageImport';
 import { prepareAssetImport } from './assetImport';
+import { useExternalAssetStore } from './externalAssetStore';
 import { createNextBinding, createPlayoutBinding, playoutProperty } from './bindingFieldCreation';
 import { useTestDataStore } from './testDataStore';
 import { resolveDesignerElement, resolveDesignerEffects } from './dataBinding';
@@ -339,7 +342,8 @@ export type ElementFields = { fill: Paint } & Omit<RectangleElement, 'type' | 'f
   Omit<LottieElement, 'type' | 'fill'> &
   Omit<ChartElement, 'type'> &
   Omit<TickerElement, 'type' | 'direction'> &
-  Omit<ShaderElement, 'type'>;
+  Omit<ShaderElement, 'type'> &
+  Omit<Scene3DElement, 'type'>;
 
 interface ProjectState {
   project: Project;
@@ -787,6 +791,8 @@ interface ProjectActions {
   setTestRundowns: (rundowns: TestDataRundown[]) => void;
   importAsset: (file: File) => Promise<string>;
   addPreparedAsset: (asset: Asset) => string;
+  upsertMaterial3DResource: (resource: Material3DResource) => void;
+  removeMaterial3DResource: (materialId: string) => void;
   importSvgBundle: (files: File[]) => Promise<{ assetId: string; warnings: string[] }>;
   updateAsset: (
     assetId: string,
@@ -795,6 +801,7 @@ interface ProjectActions {
         Asset,
         | 'name'
         | 'packagePath'
+        | 'sourcePath'
         | 'fontFamily'
         | 'fontWeight'
         | 'fontStyle'
@@ -5951,15 +5958,38 @@ export const useProjectStore = create<ProjectStore>()(
         let assetId = asset.id;
         set((state) => {
           const composition = getActiveComposition(state.project, state.activeCompositionId);
-          const duplicate = composition.assets.find(
-            (candidate) =>
-              candidate.dataUri === asset.dataUri && candidate.mimeType === asset.mimeType,
+          const duplicate = composition.assets.find((candidate) =>
+            asset.dataUri
+              ? candidate.dataUri === asset.dataUri && candidate.mimeType === asset.mimeType
+              : Boolean(asset.sourcePath) &&
+                candidate.sourcePath === asset.sourcePath &&
+                candidate.mimeType === asset.mimeType,
           );
           if (duplicate) assetId = duplicate.id;
           else composition.assets.push(asset);
         });
+        if (asset.sourcePath) {
+          useExternalAssetStore.getState().bindAssetIdToPath(assetId, asset.sourcePath);
+        }
         return assetId;
       },
+
+      upsertMaterial3DResource: (resource) =>
+        set((state) => {
+          const list = (state.project.materials3d ??= []);
+          const index = list.findIndex((item) => item.id === resource.id);
+          const next = structuredClone(resource);
+          if (index >= 0) list[index] = next;
+          else list.push(next);
+        }),
+
+      removeMaterial3DResource: (materialId) =>
+        set((state) => {
+          if (!state.project.materials3d) return;
+          state.project.materials3d = state.project.materials3d.filter(
+            (item) => item.id !== materialId,
+          );
+        }),
 
       importSvgBundle: async (files) => {
         const result = await buildSvgBundle(files);

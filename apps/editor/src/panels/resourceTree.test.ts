@@ -8,13 +8,20 @@ describe('Resources tree model', () => {
     const media = createAsset({ id: 'media', kind: 'media' });
     const audio = createAsset({ id: 'audio', kind: 'audio' });
     const font = createAsset({ id: 'font', kind: 'font' });
+    const model3d = createAsset({
+      id: 'model3d',
+      kind: 'model3d',
+      mimeType: 'model/gltf-binary',
+      sourcePath: 'models/trophy.glb',
+    });
     const source = createAsset({ id: 'source', kind: 'source' });
 
-    expect(partitionResourceAssets([source, audio, media, image, font])).toEqual({
+    expect(partitionResourceAssets([source, audio, media, image, font, model3d])).toEqual({
       images: [image],
       media: [media],
       audio: [audio],
       fonts: [font],
+      models3d: [model3d],
       sources: [source],
     });
   });
@@ -50,6 +57,7 @@ describe('Resources tree model', () => {
       media: 1,
       audio: 1,
       fonts: 1,
+      models3d: 0,
       sources: 0,
     });
   });

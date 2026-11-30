@@ -260,7 +260,7 @@ export const gradientPaintSchema = z
 export const propertySchema = z
   .string()
   .regex(
-    /^(x|y|width|height|rotation|opacity|scale|clip(Left|Right|Top|Bottom)|transformOrigin[XY]|motionPathProgress|strokeWidth|sourceFrame|blur|dropShadow(Opacity|Offset[XY]|Blur)|fill\.stops\[(0|[1-9]\d*)\]\.offset|(fill|strokePaint)\.parameters\.[A-Za-z_]\w*(\.[xyrgba])?|effects\.[\w-]+\.(radius|offset[XY]|opacity|amount|angle)|modifiers\.[\w-]+\.[A-Za-z]\w*)$/,
+    /^(x|y|width|height|rotation|opacity|scale|clip(Left|Right|Top|Bottom)|transformOrigin[XY]|motionPathProgress|strokeWidth|sourceFrame|blur|dropShadow(Opacity|Offset[XY]|Blur)|fill\.stops\[(0|[1-9]\d*)\]\.offset|(fill|strokePaint)\.parameters\.[A-Za-z_]\w*(\.[xyrgba])?|effects\.[\w-]+\.(radius|offset[XY]|opacity|amount|angle)|modifiers\.[\w-]+\.[A-Za-z]\w*|camera\.(position|target)\.[xyz]|camera\.fov|nodes\.[\w-]+\.((position|rotation|scale)\.[xyz]|clipTime|morph\.[\w-]+)|lights\.[\w-]+\.(intensity|position\.[xyz])|materials\.[\w-]+\.(pbr\.(metalness|roughness|opacity|emissiveIntensity|clearcoat|transmission|ior)|params\.[A-Za-z_]\w*))$/,
   )
   .transform((value) => value as AnimatableLayerProperty);
 
@@ -1120,6 +1120,8 @@ const engineOperationVariants = [
       'font/woff2',
       'text/css',
       'text/plain',
+      'model/gltf-binary',
+      'model/gltf+json',
     ]),
     fontFamily: z.string().min(1).optional(),
     fontWeight: z.string().min(1).optional(),
@@ -1128,7 +1130,9 @@ const engineOperationVariants = [
     licenseName: z.string().optional(),
     licenseUrl: z.string().optional(),
     licenseText: z.string().optional(),
-    data: z.string().min(1),
+    sourcePath: z.string().min(1).optional(),
+    byteSize: z.number().int().nonnegative().optional(),
+    data: z.string().min(1).optional(),
   }),
   z.object({
     type: z.literal('update_asset'),
@@ -1181,6 +1185,7 @@ const engineOperationVariants = [
       'image-sequence',
       'lottie',
       'shader',
+      'scene3d',
     ]),
     name: z.string().optional(),
     transform: transform.optional(),

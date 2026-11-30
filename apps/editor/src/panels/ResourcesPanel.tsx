@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import {
+  createAsset,
+  createMaterial3D,
+  createModelNode3D,
   findAssetConsumers,
   findMissingAssetReferences,
   isSafePackagePath,
@@ -28,6 +31,16 @@ import { useImagePlacement } from '../state/useImagePlacement';
 import { prepareEditableSvg } from '../state/svgRasterFallback';
 import { buildFigmaPluginPackage } from '../state/figmaPluginPackage';
 import { runDiscreteHistoryStep } from '../state/historyStore';
+import {
+  findMissingGltfCompanions,
+  hydrateExternalAssetFromLinkedFolder,
+  hydrateProjectExternalAssets,
+  loadExternalGltfBundle,
+  pickAndLinkProjectAssetsFolder,
+  useExternalAssetStore,
+} from '../state/externalAssetStore';
+import { fitCameraToBounds3D } from '../state/canvasFileDrop';
+import { useMaterialGraphDialogStore } from '../state/materialGraphDialogStore';
 import {
   AUDIO_FILE_ACCEPT,
   MEDIA_FILE_ACCEPT,
@@ -60,9 +73,19 @@ export function ResourcesPanel() {
   const activeTemplateId = useProjectSetStore((state) => state.activeTemplateId);
   const [scope, setScope] = useState<'template' | 'set'>('template');
   const importAsset = useProjectStore((s) => s.importAsset);
+  const addPreparedAsset = useProjectStore((s) => s.addPreparedAsset);
   const importSvgBundle = useProjectStore((s) => s.importSvgBundle);
   const updateAsset = useProjectStore((s) => s.updateAsset);
   const removeAsset = useProjectStore((s) => s.removeAsset);
+  const projectMaterials3d = useProjectStore((s) => s.project.materials3d ?? []);
+  const upsertMaterial3DResource = useProjectStore((s) => s.upsertMaterial3DResource);
+  const removeMaterial3DResource = useProjectStore((s) => s.removeMaterial3DResource);
+  const addLayer = useProjectStore((s) => s.addLayer);
+  const updateLayerElement = useProjectStore((s) => s.updateLayerElement);
+  const linkedFolderName = useExternalAssetStore((s) => s.linkedFolderName);
+  const discoveredFolderModels = useExternalAssetStore((s) => s.discoveredFolderModels);
+  const externalEntries = useExternalAssetStore((s) => s.entriesByPath);
+  const openLibraryMaterialGraph = useMaterialGraphDialogStore((s) => s.openForLibraryMaterial);
   const addMediaCueFromAsset = useProjectStore((s) => s.addMediaCueFromAsset);
   const addSoundEventFromAsset = useProjectStore((s) => s.addSoundEventFromAsset);
   const addLiveMediaCue = useProjectStore((s) => s.addLiveMediaCue);
@@ -75,6 +98,7 @@ export function ResourcesPanel() {
   const selectMany = useSelectionStore((s) => s.selectMany);
   const selectSoundEvent = useSoundEventSelectionStore((s) => s.selectSoundEvent);
   const [svgImportStatus, setSvgImportStatus] = useState<string | null>(null);
+  const [model3dImportStatus, setModel3dImportStatus] = useState<string | null>(null);
   const [componentError, setComponentError] = useState('');
   const [mediaImportStatus, setMediaImportStatus] = useState<MediaImportStatus | null>(null);
   const [audioImportStatus, setAudioImportStatus] = useState<MediaImportStatus | null>(null);
@@ -89,6 +113,8 @@ export function ResourcesPanel() {
   const audioInputRef = useRef<HTMLInputElement>(null);
   const fontInputRef = useRef<HTMLInputElement>(null);
   const sourceInputRef = useRef<HTMLInputElement>(null);
+  const model3dInputRef = useRef<HTMLInputElement>(null);
+  const model3dFolderInputRef = useRef<HTMLInputElement>(null);
   const missingReferences = useMemo(() => findMissingAssetReferences(composition), [composition]);
   const assetsByKind = useMemo(
     () => partitionResourceAssets(composition.assets),
@@ -98,6 +124,7 @@ export function ResourcesPanel() {
   const mediaAssets = assetsByKind.media;
   const audioAssets = assetsByKind.audio;
   const fontAssets = assetsByKind.fonts;
+  const model3dAssets = assetsByKind.models3d;
   const sourceAssets = assetsByKind.sources;
   const soundEvents = (composition.mediaCues ?? []).filter(isSoundEventCue);
   const mediaCues = (composition.mediaCues ?? []).filter((cue) => !isSoundEventCue(cue));
@@ -338,6 +365,76 @@ export function ResourcesPanel() {
             cause instanceof Error ? cause.message : 'The media clips could not be imported.',
         }),
       );
+  };
+
+  const handleModel3DFilesChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const files = [...(event.target.files ?? [])];
+    event.target.value = '';
+    if (files.length === 0) return;
+    setModel3dImportStatus('Loading glTF / GLB assets…');
+    try {
+      const bundle = await loadExternalGltfBundle(files);
+      if (bundle.models.length === 0) {
+        setModel3dImportStatus('No .glb or .gltf files found in the selection.');
+        return;
+      }
+      runDiscreteHistoryStep(() => {
+        for (const model of bundle.models) {
+          const asset = createAsset({
+            name: model.fileName,
+            kind: 'model3d',
+            dataUri: '',
+            sourcePath: model.sourcePath,
+            packagePath: model.sourcePath,
+            mimeType: model.mimeType,
+            originalFileName: model.fileName,
+            byteSize: model.byteSize,
+          });
+          const assetId = addPreparedAsset(asset);
+          useExternalAssetStore.getState().bindAssetIdToPath(assetId, model.sourcePath);
+        }
+      }, 'Reference 3D model');
+      if (bundle.missingCompanions.length > 0) {
+        const first = bundle.missingCompanions[0]!;
+        setModel3dImportStatus(
+          `Referenced ${bundle.models.length} model(s), but missing companion file(s) for ${first.modelPath}: ${first.missing.slice(0, 3).join(', ')}. Use "+ glTF Folder" or "Link Folder…".`,
+        );
+      } else {
+        setModel3dImportStatus(
+          `Referenced ${bundle.models.length} model(s)${bundle.companionCount > 0 ? ` + ${bundle.companionCount} companion file(s)` : ''} (not embedded in .ogs).`,
+        );
+      }
+    } catch (error) {
+      setModel3dImportStatus(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  const handleReferenceDiscoveredModel = async (relativePath: string) => {
+    setModel3dImportStatus(`Hydrating ${relativePath}…`);
+    try {
+      const entry = await hydrateExternalAssetFromLinkedFolder(relativePath);
+      if (!entry) {
+        setModel3dImportStatus(`Could not read "${relativePath}" from linked folder.`);
+        return;
+      }
+      runDiscreteHistoryStep(() => {
+        const asset = createAsset({
+          name: entry.fileName,
+          kind: 'model3d',
+          dataUri: '',
+          sourcePath: entry.sourcePath,
+          packagePath: entry.sourcePath,
+          mimeType: entry.mimeType,
+          originalFileName: entry.fileName,
+          byteSize: entry.byteSize,
+        });
+        const assetId = addPreparedAsset(asset);
+        useExternalAssetStore.getState().bindAssetIdToPath(assetId, entry.sourcePath);
+      }, 'Reference linked 3D model');
+      setModel3dImportStatus(`Referenced ${entry.sourcePath} from linked folder.`);
+    } catch (error) {
+      setModel3dImportStatus(error instanceof Error ? error.message : String(error));
+    }
   };
 
   const handleAudioFileChange = (event: ChangeEvent<HTMLInputElement>) => {
@@ -1099,6 +1196,302 @@ export function ResourcesPanel() {
                     </ResourceTreeItem>
                   );
                 })}
+              </div>
+            )}
+          </ResourceTreeBranch>
+
+          <ResourceTreeBranch label="3D Models" count={model3dAssets.length}>
+            <div className="resources-tree-toolbar">
+              <span>Folder-referenced glTF / GLB (not embedded in .ogs)</span>
+              <button type="button" onClick={() => model3dInputRef.current?.click()}>
+                + GLB / glTF
+              </button>
+              <button
+                type="button"
+                title="Import a glTF folder with companion .bin buffers and external textures (stored in session memory only, never in .ogs)"
+                onClick={() => model3dFolderInputRef.current?.click()}
+              >
+                + glTF Folder
+              </button>
+              <button
+                type="button"
+                title="Link local folder to load external models without bundling into .ogs"
+                onClick={() =>
+                  void pickAndLinkProjectAssetsFolder()
+                    .then(async (folder) => {
+                      if (!folder) return;
+                      const hydrated = await hydrateProjectExternalAssets(composition.assets);
+                      const count = useExternalAssetStore.getState().discoveredFolderModels.length;
+                      setModel3dImportStatus(
+                        `Linked "${folder}" (${count} glTF/GLB found, ${hydrated} referenced asset(s) hydrated).`,
+                      );
+                    })
+                    .catch((error: unknown) =>
+                      setModel3dImportStatus(
+                        error instanceof Error ? error.message : String(error),
+                      ),
+                    )
+                }
+              >
+                {linkedFolderName ? `Folder: ${linkedFolderName}` : 'Link Folder…'}
+              </button>
+              <input
+                ref={model3dInputRef}
+                type="file"
+                accept=".glb,.gltf,.bin,.png,.jpg,.jpeg,.webp,.avif,.ktx2,model/gltf-binary,model/gltf+json"
+                multiple
+                className="resources-file-input"
+                onChange={(e) => void handleModel3DFilesChange(e)}
+              />
+              <input
+                ref={model3dFolderInputRef}
+                type="file"
+                multiple
+                {...({ webkitdirectory: '', directory: '' } as Record<string, string>)}
+                className="resources-file-input"
+                onChange={(e) => void handleModel3DFilesChange(e)}
+              />
+            </div>
+            {model3dImportStatus && (
+              <p className="panel-placeholder" role="status">
+                {model3dImportStatus}
+              </p>
+            )}
+            {discoveredFolderModels.length > 0 && (
+              <div
+                className="resources-tree-items"
+                role="group"
+                aria-label="Models in linked folder"
+              >
+                {discoveredFolderModels.map((relPath) => {
+                  const alreadyReferenced = model3dAssets.some((a) => a.sourcePath === relPath);
+                  return (
+                    <ResourceTreeItem
+                      key={`linked:${relPath}`}
+                      label={relPath.split('/').at(-1) || relPath}
+                      meta={relPath}
+                      badge={alreadyReferenced ? 'Referenced' : 'Linked'}
+                      preview={<span className="resources-tree-item-icon">DIR</span>}
+                    >
+                      <div className="resources-tree-actions">
+                        <button
+                          type="button"
+                          onClick={() => void handleReferenceDiscoveredModel(relPath)}
+                        >
+                          {alreadyReferenced ? 'Reload from Folder' : '+ Reference Model'}
+                        </button>
+                      </div>
+                    </ResourceTreeItem>
+                  );
+                })}
+              </div>
+            )}
+            {model3dAssets.length === 0 ? (
+              <p className="panel-placeholder">
+                No 3D models referenced. Import .glb/.gltf files or drop them on the canvas.
+              </p>
+            ) : (
+              <div className="resources-tree-items" role="group">
+                {model3dAssets.map((asset) => {
+                  const uses = usageCount(asset);
+                  const entry = asset.sourcePath ? externalEntries[asset.sourcePath] : undefined;
+                  const missing = asset.sourcePath
+                    ? findMissingGltfCompanions(asset.sourcePath, externalEntries)
+                    : [];
+                  const meta =
+                    missing.length > 0
+                      ? `Missing ${missing.length} companion(s): ${missing.slice(0, 2).join(', ')}`
+                      : entry?.inspection
+                        ? `${entry.inspection.meshes.length} meshes · ${entry.inspection.triangleCount} tris · ${uses} uses`
+                        : `${asset.sourcePath || 'models/'} · ${formatBytes(asset.byteSize)} · ${uses} uses`;
+                  return (
+                    <ResourceTreeItem
+                      key={asset.id}
+                      label={asset.name}
+                      meta={meta}
+                      badge={missing.length > 0 ? 'Missing .bin' : entry ? 'Loaded' : 'Folder Ref'}
+                      preview={<span className="resources-tree-item-icon">3D</span>}
+                    >
+                      <div className="resources-asset-fields">
+                        <input
+                          aria-label="3D model name"
+                          value={asset.name}
+                          onChange={(event) => updateAsset(asset.id, { name: event.target.value })}
+                        />
+                        <input
+                          aria-label="Relative folder path"
+                          placeholder="models/object.glb"
+                          value={asset.sourcePath ?? ''}
+                          onChange={(event) =>
+                            updateAsset(asset.id, {
+                              sourcePath: event.target.value.trim() || undefined,
+                              packagePath: event.target.value.trim() || undefined,
+                            })
+                          }
+                        />
+                        <div className="resources-tree-actions">
+                          <span>{uses} use(s)</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              runDiscreteHistoryStep(() => {
+                                const selectedLayer = composition.layers.find(
+                                  (l) =>
+                                    selectedLayerIds.includes(l.id) &&
+                                    !l.isLocked &&
+                                    l.element.type === 'scene3d',
+                                );
+                                const firstClip = entry?.inspection?.clips[0]?.name;
+                                const node = createModelNode3D(
+                                  asset.name.replace(/\.[^.]+$/, '') || '3D Model',
+                                  `asset:${asset.id}`,
+                                );
+                                if (firstClip) {
+                                  node.animation = {
+                                    speed: 1,
+                                    loop: true,
+                                    timeOffsetSec: 0,
+                                    ...node.animation,
+                                    clipName: firstClip,
+                                  };
+                                }
+                                if (selectedLayer && selectedLayer.element.type === 'scene3d') {
+                                  updateLayerElement(selectedLayer.id, {
+                                    nodes: [...selectedLayer.element.nodes, node],
+                                  });
+                                } else {
+                                  const layerId = addLayer('scene3d');
+                                  const createdLayer = getActiveComposition(
+                                    useProjectStore.getState().project,
+                                    useProjectStore.getState().activeCompositionId,
+                                  ).layers.find((candidate) => candidate.id === layerId);
+                                  const bounds = entry?.inspection?.bounds;
+                                  const framedCamera =
+                                    createdLayer?.element.type === 'scene3d' &&
+                                    bounds &&
+                                    (bounds.min[0] !== bounds.max[0] ||
+                                      bounds.min[1] !== bounds.max[1] ||
+                                      bounds.min[2] !== bounds.max[2])
+                                      ? fitCameraToBounds3D(bounds, createdLayer.element.camera)
+                                      : undefined;
+                                  updateLayerElement(layerId, {
+                                    nodes: [node],
+                                    ...(framedCamera ? { camera: framedCamera } : {}),
+                                  });
+                                  selectMany([layerId]);
+                                }
+                              }, 'Place 3D model on stage');
+                            }}
+                          >
+                            Add to 3D Scene
+                          </button>
+                          <button
+                            type="button"
+                            className="data-table-delete"
+                            disabled={uses > 0}
+                            onClick={() => removeAsset(asset.id)}
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </div>
+                    </ResourceTreeItem>
+                  );
+                })}
+              </div>
+            )}
+          </ResourceTreeBranch>
+
+          <ResourceTreeBranch label="3D Materials" count={projectMaterials3d.length}>
+            <div className="resources-tree-toolbar">
+              <span>Reusable PBR & TSL Shader materials</span>
+              <button
+                type="button"
+                onClick={() => {
+                  const mat = createMaterial3D({
+                    name: `Material ${projectMaterials3d.length + 1}`,
+                  });
+                  runDiscreteHistoryStep(() => {
+                    upsertMaterial3DResource({
+                      id: mat.id,
+                      material: mat,
+                    });
+                  }, 'Create 3D material resource');
+                }}
+              >
+                + New Material
+              </button>
+            </div>
+            {projectMaterials3d.length === 0 ? (
+              <p className="panel-placeholder">
+                No project 3D materials saved. Create one here or click "Lib" in a 3D layer.
+              </p>
+            ) : (
+              <div className="resources-tree-items" role="group">
+                {projectMaterials3d.map((resource) => (
+                  <ResourceTreeItem
+                    key={resource.id}
+                    label={resource.material.name}
+                    meta={
+                      resource.material.graph
+                        ? `TSL Graph (${resource.material.graph.nodes.length} nodes)`
+                        : `PBR · M ${resource.material.pbr.metalness.toFixed(2)} / R ${resource.material.pbr.roughness.toFixed(2)}`
+                    }
+                    preview={
+                      <span
+                        className="resources-tree-item-icon"
+                        style={{
+                          background: resource.material.pbr.baseColor,
+                          borderRadius: '50%',
+                        }}
+                      />
+                    }
+                  >
+                    <div className="resources-asset-fields">
+                      <div className="resources-tree-actions">
+                        <button type="button" onClick={() => openLibraryMaterialGraph(resource.id)}>
+                          Edit TSL Graph
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const selectedLayer = composition.layers.find(
+                              (l) =>
+                                selectedLayerIds.includes(l.id) &&
+                                !l.isLocked &&
+                                l.element.type === 'scene3d',
+                            );
+                            if (!selectedLayer || selectedLayer.element.type !== 'scene3d') return;
+                            const sceneEl = selectedLayer.element;
+                            const cloned = structuredClone(resource.material);
+                            runDiscreteHistoryStep(() => {
+                              const exists = sceneEl.materials.some((m) => m.id === cloned.id);
+                              updateLayerElement(selectedLayer.id, {
+                                materials: exists
+                                  ? sceneEl.materials.map((m) => (m.id === cloned.id ? cloned : m))
+                                  : [...sceneEl.materials, cloned],
+                              });
+                            }, 'Add library material to 3D scene');
+                          }}
+                        >
+                          Add to Selected 3D
+                        </button>
+                        <button
+                          type="button"
+                          className="data-table-delete"
+                          onClick={() =>
+                            runDiscreteHistoryStep(
+                              () => removeMaterial3DResource(resource.id),
+                              'Remove 3D material resource',
+                            )
+                          }
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  </ResourceTreeItem>
+                ))}
               </div>
             )}
           </ResourceTreeBranch>

@@ -636,7 +636,8 @@ export function TickerEditor({
                   source &&
                   source.element.type !== 'ticker' &&
                   source.element.type !== 'audio' &&
-                  source.element.type !== 'chart'
+                  source.element.type !== 'chart' &&
+                  source.element.type !== 'scene3d'
                 )
                   patchItem({
                     element: structuredClone(source.element),
@@ -646,7 +647,9 @@ export function TickerEditor({
             >
               <option value="">Choose object…</option>
               {composition.layers
-                .filter((layer) => !['ticker', 'audio', 'chart'].includes(layer.element.type))
+                .filter(
+                  (layer) => !['ticker', 'audio', 'chart', 'scene3d'].includes(layer.element.type),
+                )
                 .map((layer) => (
                   <option key={layer.id} value={layer.id}>
                     {layer.name}

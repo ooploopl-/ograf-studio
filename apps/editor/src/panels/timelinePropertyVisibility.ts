@@ -1,6 +1,7 @@
 import {
   getLayerAnimatableProperties,
   getResolvedLayerAnimationTracks,
+  parseScene3DAnimationProperty,
   parseShaderAnimationProperty,
   type AnimatableLayerProperty,
   type Layer,
@@ -40,6 +41,7 @@ export function isTimelinePropertyMeaningful(
   const keys = timelineAnimationTracks(layer)[property] ?? [];
   if (layer.animationTrackMode === 'independent') return keys.length > 0;
   if (parseShaderAnimationProperty(property) && keys.length > 0) return true;
+  if (parseScene3DAnimationProperty(property) && keys.length > 0) return true;
   if (keys.some((keyframe) => !lifecycleFrames.has(keyframe.frame))) return true;
   const firstValue = keys[0]?.value;
   return (

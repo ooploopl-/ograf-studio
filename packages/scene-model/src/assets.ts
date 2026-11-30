@@ -2,6 +2,7 @@ import type { Asset, Composition, Element, FieldDefinition, FieldValue, Paint } 
 import { isMediaPaint, mediaPaintAssetReferences, normalizeMediaPaint } from './mediaPaint';
 import { walkElementContents } from './ticker';
 import { isShaderPaint } from './shader';
+import { resolveScene3dAssetReferences, scene3dAssetReferences } from './scene3d';
 
 const ASSET_PREFIX = 'asset:';
 
@@ -9,12 +10,16 @@ export function assetReference(assetId: string): string {
   return `${ASSET_PREFIX}${assetId}`;
 }
 
+export function assetIdFromReference(value: string): string | null {
+  return value.startsWith(ASSET_PREFIX) ? value.slice(ASSET_PREFIX.length) : null;
+}
+
 export function resolveAssetValue(value: string, assets: Asset[]): string {
   if (!value.startsWith(ASSET_PREFIX)) return value;
   const id = value.slice(ASSET_PREFIX.length);
   const asset = assets.find((candidate) => candidate.id === id);
   if (!asset) throw new Error(`Asset reference points to an unknown asset: ${value}`);
-  return asset.dataUri;
+  return asset.dataUri || asset.sourcePath || asset.packagePath || '';
 }
 
 export function resolveElementAssetReferences(element: Element, assets: Asset[]): Element {
@@ -57,6 +62,9 @@ export function resolveElementAssetReferences(element: Element, assets: Asset[])
   }
   if (element.type === 'audio') {
     return { ...element, ...(element.src ? { src: resolveAssetValue(element.src, assets) } : {}) };
+  }
+  if (element.type === 'scene3d') {
+    return resolveScene3dAssetReferences(element, (ref) => resolveAssetValue(ref, assets));
   }
   if (element.type === 'image-sequence') {
     return {
@@ -274,7 +282,9 @@ export function elementAssetReferences(element: Element): string[] {
           : []
         : entry.type === 'image-sequence'
           ? entry.frames
-          : [];
+          : entry.type === 'scene3d'
+            ? scene3dAssetReferences(entry)
+            : [];
     const paint =
       entry.type === 'ticker'
         ? entry.background

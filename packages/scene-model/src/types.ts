@@ -1,4 +1,6 @@
 import type { PixelTransformKey } from './authoredTransform';
+import type { Material3DResource } from './material3d';
+import type { Scene3DAnimationProperty, Scene3DElement } from './scene3d';
 
 export interface LayerTransform {
   x: number;
@@ -766,7 +768,8 @@ export type Element =
   | LottieElement
   | TickerElement
   | AudioElement
-  | ShaderElement;
+  | ShaderElement
+  | Scene3DElement;
 export type ElementType = Element['type'];
 
 /** Which data Field drives a property of this layer, and which property. */
@@ -1366,7 +1369,8 @@ export type AnimatableLayerProperty =
   | 'sourceFrame'
   | LayerRevealProperty
   | GradientStopOffsetProperty
-  | ShaderAnimationProperty;
+  | ShaderAnimationProperty
+  | Scene3DAnimationProperty;
 
 export type EasingPreset =
   | 'linear'
@@ -1879,7 +1883,7 @@ export interface LogicFunctionDefinition {
 export interface Asset {
   id: string;
   name: string;
-  kind: 'image' | 'media' | 'audio' | 'font' | 'source';
+  kind: 'image' | 'media' | 'audio' | 'font' | 'source' | 'model3d';
   dataUri: string;
   mimeType: string;
   /** Original local filename retained for traceability after package-path normalization. */
@@ -1890,6 +1894,8 @@ export interface Asset {
   durationMs?: number;
   /** Optional validated relative package path. Defaults to assets/<asset-id>.<extension>. */
   packagePath?: string;
+  /** Optional folder-relative source path (e.g. models/trophy.glb) so assets stay external to .ogs JSON. */
+  sourcePath?: string;
   /** CSS family name registered by the exported runtime when kind is font. */
   fontFamily?: string;
   /** CSS FontFace descriptors for a packaged font. */
@@ -2089,4 +2095,6 @@ export interface Project {
   mainCompositionId: string;
   compositions: Composition[];
   shaders: ShaderResource[];
+  /** Authoring-only reusable 3D PBR/TSL materials; applying creates an independent inline copy. */
+  materials3d?: Material3DResource[];
 }

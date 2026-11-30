@@ -222,6 +222,8 @@ export interface CompiledGraphicDescriptor {
   /** Preflight-proven start of the final exit tail; absent preserves authored timing. */
   exitTailStartFrame?: number;
   updateInterruption?: 'queue' | 'replace';
+  /** Relative URL to the optional Three.js WebGPU runtime bundle; emitted only when scene3d layers exist. */
+  threeRuntimeUrl?: string;
   dataExposure?: Record<string, CompiledDataExposure>;
   /** Includes internal defaults omitted from the public OGraf controller schema. */
   dataDefaults?: Record<string, unknown>;

@@ -216,6 +216,9 @@ function elementSvg(
     case 'audio':
       // Audio has no diagnostic SVG pixels. Playback is handled by the authoritative browser runtime.
       return '';
+    case 'scene3d':
+      // WebGPU/Three.js 3D pixels require the authoritative browser capture path.
+      return `<rect width="${width}" height="${height}" fill="transparent"/>`;
   }
 }
 

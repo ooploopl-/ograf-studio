@@ -44,6 +44,7 @@ import { normalizeTextAnimation } from './textAnimation';
 import { formatClockTimerValue, normalizeClockTimerSettings } from './clockTimer';
 import { DEFAULT_CHART_ANIMATION, normalizeChartAnimation } from './chartAnimation';
 import { normalizeTicker } from './ticker';
+import { createDefaultScene3DElement, type Scene3DElement } from './scene3d';
 
 const BASE_TRANSFORM: LayerTransform = {
   x: 100,
@@ -268,13 +269,15 @@ export type NewLayerKind =
   | 'image-sequence'
   | 'lottie'
   | 'audio'
-  | 'shader';
+  | 'shader'
+  | 'scene3d';
 
 /** The starting pose for a freshly created layer of this kind — a fresh object every call. */
 export function defaultTransformFor(kind: NewLayerKind): LayerTransform {
   if (kind === 'ticker') return createDefaultTransform({ width: 1600, height: 72 });
   if (kind === 'text' || kind === 'clock') return createDefaultTransform({ height: 64 });
   if (kind === 'chart') return createDefaultTransform({ width: 640, height: 360 });
+  if (kind === 'scene3d') return createDefaultTransform({ width: 800, height: 450 });
   if (kind === 'rectangle' || kind === 'ellipse') {
     return createDefaultTransform({ width: 200, height: 200 });
   }
@@ -375,6 +378,14 @@ export function createShaderLayer(): Layer {
   return createLayer('Shader', createRectangleElement({ fill: createShaderElement() }));
 }
 
+export function createScene3DElement(overrides: Partial<Scene3DElement> = {}): Scene3DElement {
+  return createDefaultScene3DElement(overrides);
+}
+
+export function createScene3DLayer(overrides: Partial<Scene3DElement> = {}): Layer {
+  return createLayer('3D Scene', createScene3DElement(overrides));
+}
+
 export function createLayerOfKind(kind: NewLayerKind): Layer {
   switch (kind) {
     case 'rectangle':
@@ -409,6 +420,8 @@ export function createLayerOfKind(kind: NewLayerKind): Layer {
       return createAudioLayer();
     case 'shader':
       return createShaderLayer();
+    case 'scene3d':
+      return createScene3DLayer();
   }
 }
 

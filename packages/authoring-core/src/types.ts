@@ -383,11 +383,14 @@ export type AuthoringOperation =
       fontWeight?: string;
       fontStyle?: 'normal' | 'italic' | 'oblique';
       packagePath?: string;
+      /** Folder-relative path (e.g. models/trophy.glb) to reference without embedding base64 in .ogs. */
+      sourcePath?: string;
+      byteSize?: number;
       licenseName?: string;
       licenseUrl?: string;
       licenseText?: string;
-      /** Base64 payload without a data-URI prefix. */
-      data: string;
+      /** Base64 payload without a data-URI prefix. Omit when sourcePath is provided. */
+      data?: string;
     }
   | {
       type: 'update_asset';

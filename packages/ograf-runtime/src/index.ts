@@ -172,3 +172,15 @@ export {
   disposeLayerEffects,
   waitForLayerEffectsReady,
 } from './effectCompositing';
+
+export {
+  applyScene3DTracks,
+  registerThreeRuntimeBridge,
+  registerScene3DAssetResolver,
+  configureThreeRuntimeUrl,
+  getScene3DInteractiveInfo,
+  waitForScene3DReady,
+  type RuntimeScene3DInteractiveHandle,
+  type RuntimeScene3DInstance,
+  type RuntimeThreeBridge,
+} from './scene3dRendering';

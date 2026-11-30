@@ -2163,13 +2163,23 @@ export function applyAuthoringOperations(
         break;
       }
       case 'add_asset': {
-        const compact = operation.data.replace(/\s+/g, '');
-        if (!/^[A-Za-z0-9+/]*={0,2}$/.test(compact) || compact.length % 4 !== 0) {
-          throw new Error('Asset data must be a valid base64 payload without a data-URI prefix.');
+        const sourcePath = operation.sourcePath?.trim();
+        let dataUri = '';
+        let byteSize = operation.byteSize ?? 0;
+        if (!sourcePath) {
+          const compact = (operation.data ?? '').replace(/\s+/g, '');
+          if (!compact || !/^[A-Za-z0-9+/]*={0,2}$/.test(compact) || compact.length % 4 !== 0) {
+            throw new Error('Asset data must be a valid base64 payload without a data-URI prefix.');
+          }
+          dataUri = `data:${operation.mimeType};base64,${compact}`;
+          byteSize =
+            Math.floor((compact.length * 3) / 4) -
+            (compact.endsWith('==') ? 2 : compact.endsWith('=') ? 1 : 0);
         }
-        const dataUri = `data:${operation.mimeType};base64,${compact}`;
-        const duplicate = composition.assets.find(
-          (candidate) => candidate.mimeType === operation.mimeType && candidate.dataUri === dataUri,
+        const duplicate = composition.assets.find((candidate) =>
+          sourcePath
+            ? candidate.mimeType === operation.mimeType && candidate.sourcePath === sourcePath
+            : candidate.mimeType === operation.mimeType && candidate.dataUri === dataUri,
         );
         if (duplicate) {
           summary.generatedIds.push({ operationIndex, kind: 'asset', id: duplicate.id });
@@ -2188,13 +2198,14 @@ export function applyAuthoringOperations(
                 ? 'media'
                 : operation.mimeType.startsWith('audio/')
                   ? 'audio'
-                  : 'source',
+                  : operation.mimeType.startsWith('model/')
+                    ? 'model3d'
+                    : 'source',
           mimeType: operation.mimeType,
           dataUri,
           originalFileName: operation.name.trim(),
-          byteSize:
-            Math.floor((compact.length * 3) / 4) -
-            (compact.endsWith('==') ? 2 : compact.endsWith('=') ? 1 : 0),
+          byteSize,
+          ...(sourcePath ? { sourcePath } : {}),
           ...(operation.fontFamily ? { fontFamily: operation.fontFamily.trim() } : {}),
           ...(operation.fontWeight ? { fontWeight: operation.fontWeight.trim() } : {}),
           ...(operation.fontStyle ? { fontStyle: operation.fontStyle } : {}),

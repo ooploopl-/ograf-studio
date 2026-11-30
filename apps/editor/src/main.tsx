@@ -8,19 +8,49 @@ import '@fontsource/nunito/latin-400-italic.css';
 import '@fontsource/nunito/latin-ext-400-italic.css';
 import './index.css';
 import App from './App.tsx';
+import {
+  registerScene3DAssetResolver,
+  registerThreeRuntimeBridge,
+} from '@ograf-editor/ograf-runtime';
+import { threeRuntimeBridge, type GltfInspectionResult } from '@ograf-editor/three-runtime';
 import { initializeEditorSession } from './state/editorStartup';
-import { useProjectStore } from './state/projectStore';
+import { getActiveComposition, useProjectStore } from './state/projectStore';
 import { initializeStandaloneWorkspacePreferences } from './state/standaloneWorkspacePreferences';
 import { initializeDataConnectionRuntime } from './state/dataConnectionRuntime';
 import { registerWebcamPreviewAdapter } from './state/webcamPreview';
 import { initializeWebcamPreviewSession } from './state/webcamPreviewSession';
 import { initializePresentationBackgroundSession } from './state/presentationBackgroundStore';
 import {
+  resolveEditorScene3DAssetBasePath,
+  resolveEditorScene3DAssetUrl,
+  useExternalAssetStore,
+} from './state/externalAssetStore';
+import {
   registerRendererPluginPolicy,
   useRendererPluginSettingsStore,
 } from './state/pluginSettingsStore';
 
 registerRendererPluginPolicy();
+registerThreeRuntimeBridge(threeRuntimeBridge);
+registerScene3DAssetResolver(
+  (reference) => {
+    const state = useProjectStore.getState();
+    const assets = getActiveComposition(state.project, state.activeCompositionId).assets;
+    return resolveEditorScene3DAssetUrl(reference, assets);
+  },
+  (reference) => {
+    const state = useProjectStore.getState();
+    const assets = getActiveComposition(state.project, state.activeCompositionId).assets;
+    return resolveEditorScene3DAssetBasePath(reference, assets);
+  },
+  (reference, inspection) => {
+    const state = useProjectStore.getState();
+    const assets = getActiveComposition(state.project, state.activeCompositionId).assets;
+    useExternalAssetStore
+      .getState()
+      .setInspectionForReference(reference, inspection as GltfInspectionResult, assets);
+  },
+);
 const pluginsReady = useRendererPluginSettingsStore.getState().initialize();
 registerWebcamPreviewAdapter();
 initializeWebcamPreviewSession();

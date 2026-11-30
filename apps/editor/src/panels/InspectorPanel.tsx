@@ -129,6 +129,7 @@ import { TextAnimationEditor } from './TextAnimationEditor';
 import { ClockTimerEditor } from './ClockTimerEditor';
 import { TickerEditor } from './TickerEditor';
 import { ChartEditor } from './ChartEditor';
+import { Scene3DInspector } from './Scene3DInspector';
 import './InspectorPanel.css';
 
 function ComponentInstanceControls({
@@ -1631,6 +1632,38 @@ export function InspectorPanel() {
                   onChange={(fill) => updateLayerPaint(layer.id, roundedFrame, fill)}
                 />
               }
+            />
+          )}
+
+          {layer.element.type === 'scene3d' && (
+            <Scene3DInspector
+              layerId={layer.id}
+              element={layer.element}
+              assets={composition.assets}
+              disabled={layer.isLocked}
+              onChange={(patch) => setElement(patch)}
+              keyframeProps={{
+                timeLabel: `frame ${roundedFrame}`,
+                isAnimated: (prop) => isLayerPropertyAnimated(layer, prop),
+                isKeyed: (prop) =>
+                  Boolean(propertyTracks[prop]?.some((key) => key.frame === roundedFrame)),
+                onToggle: (prop) => {
+                  try {
+                    pauseAtPropertyFrame();
+                    runDiscreteHistoryStep(() => {
+                      const keyId = toggleLayerPropertyKeyframe(layer.id, prop, roundedFrame);
+                      const selection = useSelectionStore.getState();
+                      if (keyId) selection.selectLayerKeyframe(layer.id, keyId, prop);
+                      else selection.selectLayerProperty(layer.id, prop);
+                    }, 'Toggle 3D property keyframe');
+                    setLayoutError('');
+                  } catch (cause) {
+                    setLayoutError(
+                      cause instanceof Error ? cause.message : 'The keyframe could not be changed.',
+                    );
+                  }
+                },
+              }}
             />
           )}
 

@@ -1,14 +1,16 @@
 import {
   gradientStopIndexForProperty,
+  parseScene3DAnimationProperty,
   parseShaderAnimationProperty,
   type AnimatableLayerProperty,
   type GradientStopOffsetProperty,
+  type Scene3DAnimationProperty,
   type ShaderAnimationProperty,
 } from '@ograf-editor/scene-model';
 
 type FixedTimelineProperty = Exclude<
   AnimatableLayerProperty,
-  GradientStopOffsetProperty | ShaderAnimationProperty
+  GradientStopOffsetProperty | ShaderAnimationProperty | Scene3DAnimationProperty
 >;
 
 /** Parent layer summaries use one consistent colour; property meaning owns child-track colour. */
@@ -48,6 +50,13 @@ const GRADIENT_STOP_TRACK_COLORS = [
 ] as const;
 
 export function timelineTrackColorForProperty(property: AnimatableLayerProperty): string {
+  const scene3d = parseScene3DAnimationProperty(property);
+  if (scene3d) {
+    if (scene3d.domain === 'camera') return '#5bc0eb';
+    if (scene3d.domain === 'node') return '#ff9f43';
+    if (scene3d.domain === 'light') return '#ffd166';
+    return '#b388eb';
+  }
   const shader = parseShaderAnimationProperty(property);
   if (shader) return shader.slot === 'fill' ? '#5bd9c1' : '#d9a2ff';
   const stopIndex = gradientStopIndexForProperty(property);

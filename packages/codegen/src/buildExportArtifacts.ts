@@ -10,6 +10,7 @@ import {
   getElementShaderPaints,
   isShaderPaint,
   mapElementContents,
+  resolveScene3dAssetReferences,
   walkElementContents,
   isElementImageSourceBinding,
   templateThumbnailName,
@@ -28,11 +29,14 @@ import {
   projectForExportProfile,
   type ExportProfile,
 } from './exportProfiles';
+import { appendExternalAssetResources } from './externalAssetResources';
 import { buildNodosInputContract, type NodosInputContract } from './nodosInputs';
 import {
   RUNTIME_PACKAGE_LICENSES,
   STUDIO_RUNTIME_LICENSE_PATH,
   STUDIO_RUNTIME_NOTICE,
+  THREE_JS_LICENSE,
+  THREE_RUNTIME_LICENSE_PATH,
 } from './runtimeLicenses';
 import {
   mapTickerFeedResources,
@@ -84,6 +88,8 @@ const EXTENSION_BY_MIME: Record<string, string> = {
   'font/woff2': 'woff2',
   'text/css': 'css',
   'text/plain': 'txt',
+  'model/gltf-binary': 'glb',
+  'model/gltf+json': 'gltf',
 };
 
 export function generateMainJs(
@@ -137,6 +143,24 @@ function exportedElementResources(element) {
   if (element.type === 'shader' && element.inputImage) element.inputImage.source = exportedResourceUrl(element.inputImage.source);
   if (element.type === 'image' || element.type === 'audio') element.src = exportedResourceUrl(element.src);
   if (element.type === 'image-sequence') element.frames = element.frames.map(exportedResourceUrl);
+  if (element.type === 'scene3d') {
+    for (const node of element.nodes ?? []) {
+      if (node.kind === 'model' && node.src) node.src = exportedResourceUrl(node.src);
+    }
+    for (const mat of element.materials ?? []) {
+      if (mat.pbr) {
+        for (const key of ['baseColorMap', 'metalnessMap', 'roughnessMap', 'normalMap', 'aoMap', 'emissiveMap']) {
+          if (mat.pbr[key]) mat.pbr[key] = exportedResourceUrl(mat.pbr[key]);
+        }
+      }
+      for (const gn of mat.graph?.nodes ?? []) {
+        if (gn.kind === 'input-texture' && gn.config?.src) gn.config.src = exportedResourceUrl(gn.config.src);
+      }
+    }
+  }
+}
+if (exportedDescriptor.threeRuntimeUrl) {
+  exportedDescriptor.threeRuntimeUrl = exportedRelativeResourceUrl(exportedDescriptor.threeRuntimeUrl);
 }
 for (const layer of exportedLayers) {
   exportedElementResources(layer.element);
@@ -303,6 +327,19 @@ export function packageDescriptorResources(
   };
 
   for (const asset of composition.assets) {
+    if (!asset.dataUri && asset.sourcePath) {
+      const relPath = asset.packagePath?.trim() || asset.sourcePath.trim();
+      pathByAssetId.set(asset.id, relPath);
+      pathByOriginalPath.set(asset.sourcePath.trim(), relPath);
+      if (asset.licenseText?.trim()) {
+        resources.push({
+          path: namespaced(`licenses/${asset.id}-LICENSE.txt`),
+          data: asset.licenseText,
+          base64: false,
+        });
+      }
+      continue;
+    }
     const parsed = parseDataUri(asset.dataUri);
     const extension = EXTENSION_BY_MIME[asset.mimeType || parsed.mimeType] ?? 'bin';
     const originalPath = asset.packagePath?.trim() || `assets/${asset.id}.${extension}`;
@@ -410,6 +447,7 @@ export function packageDescriptorResources(
       if ((element.type === 'image' || element.type === 'audio') && element.src)
         element.src = packageUri(element.src);
       if (element.type === 'image-sequence') element.frames = element.frames.map(packageUri);
+      if (element.type === 'scene3d') return resolveScene3dAssetReferences(element, packageUri);
       return element;
     });
     if (layer.element.type === 'ticker')
@@ -573,16 +611,51 @@ function compileNodosInputTypes(field: FieldDefinition): CompiledNodosInputTypes
 }
 
 /** Shared exact-artifact compiler used by the editor and the MCP authoring host. */
+export interface OptionalExportRuntimeOptions {
+  threeRuntimeSource?: string;
+  externalAssetFiles?: ReadonlyMap<string, { data: string; base64: boolean; mimeType?: string }>;
+}
+
+export function descriptorHasScene3D(descriptor: CompiledGraphicDescriptor): boolean {
+  return [
+    ...descriptor.layers,
+    ...(descriptor.collections ?? []).flatMap((c) => c.prototypeLayers),
+  ].some((layer) => layer.element.type === 'scene3d');
+}
+
 export function buildExportArtifactsWithRuntime(
   project: Project,
   composition: Composition,
   graphicRuntimeSource: string,
   profile?: ExportProfile,
+  options?: OptionalExportRuntimeOptions,
 ): ExportArtifacts {
   const outputProject = profile ? projectForExportProfile(project, profile) : project;
   const outputComposition = compositionForExportProfile(composition, profile);
   const sourceDescriptor = compileDescriptor(outputComposition);
   const packaged = packageDescriptorResources(outputComposition, sourceDescriptor);
+  if (options?.externalAssetFiles) {
+    appendExternalAssetResources(outputComposition, options.externalAssetFiles, packaged.resources);
+  }
+  if (descriptorHasScene3D(packaged.descriptor) && options?.threeRuntimeSource) {
+    const threeRuntimePath = 'runtime/three-runtime.js';
+    packaged.descriptor.threeRuntimeUrl = threeRuntimePath;
+    if (!packaged.resources.some((r) => r.path === threeRuntimePath)) {
+      packaged.resources.push({
+        path: threeRuntimePath,
+        data: options.threeRuntimeSource,
+        base64: false,
+        mimeType: 'text/javascript',
+      });
+    }
+    if (!packaged.resources.some((r) => r.path === THREE_RUNTIME_LICENSE_PATH)) {
+      packaged.resources.push({
+        path: THREE_RUNTIME_LICENSE_PATH,
+        data: THREE_JS_LICENSE,
+        base64: false,
+      });
+    }
+  }
   const selectedNodosFields = packaged.composition.nodosInputFieldIds;
   if (selectedNodosFields !== undefined) {
     const selectedIds = new Set(selectedNodosFields);

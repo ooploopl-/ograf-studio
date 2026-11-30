@@ -23,14 +23,17 @@ import {
   type TransitionLogicDefinition,
 } from '@ograf-editor/scene-model';
 import { validateManifest, validateProject } from '@ograf-editor/validation';
+import { appendExternalAssetResources } from './externalAssetResources';
 import { buildNodosInputContract } from './nodosInputs';
 import { assembleManifest } from './assembleManifest';
 import { manifestAuthoringPrompts } from './manifestAuthoringPrompts';
 import {
+  descriptorHasScene3D,
   EXPORTED_RESOURCE_URLS_KEY,
   packageDescriptorResources,
   validatePackageLayout,
   type ExportArtifacts,
+  type OptionalExportRuntimeOptions,
 } from './buildExportArtifacts';
 import {
   compileDataSchema,
@@ -51,7 +54,11 @@ import {
   projectForExportProfile,
   type ExportProfile,
 } from './exportProfiles';
-import { STUDIO_RUNTIME_NOTICE } from './runtimeLicenses';
+import {
+  STUDIO_RUNTIME_NOTICE,
+  THREE_RUNTIME_LICENSE_PATH,
+  THREE_JS_LICENSE,
+} from './runtimeLicenses';
 import {
   tickerFeedResourceRuntimeSource,
   tickerFeedResourceValues,
@@ -934,6 +941,10 @@ function exportedPrepareDescriptor(descriptor) {
     if (element.type === 'shader') paint(element);
     if (element.type === 'image' || element.type === 'audio') element.src = exportedResourceValue(element.src);
     if (element.type === 'image-sequence') element.frames = element.frames.map(exportedResourceValue);
+    if (element.type === 'scene3d') {
+      for (const node of element.nodes ?? []) if (node.kind === 'model' && node.src) node.src = exportedResourceValue(node.src);
+      for (const mat of element.materials ?? []) if (mat.pbr) for (const key of ['baseColorMap', 'metalnessMap', 'roughnessMap', 'normalMap', 'aoMap', 'emissiveMap']) if (mat.pbr[key]) mat.pbr[key] = exportedResourceValue(mat.pbr[key]);
+    }
   };
   for (const layer of [...descriptor.layers, ...(descriptor.collections ?? []).flatMap((collection) => collection.prototypeLayers)]) {
     elementResources(layer.element);
@@ -965,6 +976,7 @@ function exportedPrepareDescriptor(descriptor) {
     if (source.kind === 'clip') source.src = exportedResourceValue(source.src);
     else if (source.fallback) source.fallback = exportedResourceValue(source.fallback);
   }
+  if (descriptor.threeRuntimeUrl) descriptor.threeRuntimeUrl = exportedResourceValue(descriptor.threeRuntimeUrl);
 }
 const exportedTransitionDescriptor = ${JSON.stringify(descriptor)};
 for (const template of exportedTransitionDescriptor.templates) {
@@ -1000,6 +1012,7 @@ export function buildCoordinatedExportArtifactsWithRuntime(
   input: CoordinatedExportInput,
   runtimeSource: string,
   profile?: ExportProfile,
+  options?: OptionalExportRuntimeOptions,
 ): ExportArtifacts {
   if (input.outputLayer !== undefined) requireOutputLayer(input.outputLayer);
   const definition = structuredClone(input.definition);
@@ -1135,6 +1148,31 @@ export function buildCoordinatedExportArtifactsWithRuntime(
       namespace,
       shareMediaPath,
     );
+    if (options?.externalAssetFiles) {
+      appendExternalAssetResources(composition, options.externalAssetFiles, packaged.resources);
+    }
+    if (descriptorHasScene3D(packaged.descriptor) && options?.threeRuntimeSource) {
+      const threeRuntimePath = 'runtime/three-runtime.js';
+      packaged.descriptor.threeRuntimeUrl = threeRuntimePath;
+      registerResource(
+        {
+          path: threeRuntimePath,
+          data: options.threeRuntimeSource,
+          base64: false,
+          mimeType: 'text/javascript',
+        },
+        label,
+      );
+      registerResource(
+        {
+          path: THREE_RUNTIME_LICENSE_PATH,
+          data: THREE_JS_LICENSE,
+          base64: false,
+          mimeType: 'text/plain',
+        },
+        label,
+      );
+    }
     const availablePaths = new Set(packaged.resources.map((resource) => resource.path));
     for (const value of resourceValues(packaged))
       if (!availablePaths.has(value) && !resources.has(value) && !/^(https?:|data:)/i.test(value))

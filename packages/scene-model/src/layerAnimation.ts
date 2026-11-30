@@ -1,5 +1,11 @@
 import { isGradientPaint } from './paint';
 import {
+  getScene3DAnimatableProperties,
+  getScene3DAnimationValue,
+  parseScene3DAnimationProperty,
+  scene3dAnimationPropertySpec,
+} from './scene3d';
+import {
   parseShaderAnimationProperty,
   shaderAnimationPropertySpec,
   getShaderAnimatableProperties,
@@ -135,6 +141,7 @@ export function isAnimatableLayerProperty(property: string): property is Animata
     ANIMATABLE_LAYER_PROPERTIES.includes(property as AnimatableLayerProperty) ||
     isGradientStopOffsetProperty(property) ||
     parseShaderAnimationProperty(property) !== null ||
+    parseScene3DAnimationProperty(property) !== null ||
     parseModifierProperty(property) !== null ||
     (parseEffectProperty(property) !== null && !property.endsWith('.color'))
   );
@@ -149,6 +156,11 @@ export function isAnimatableLayerPropertyApplicable(
   if (parseModifierProperty(property)) return modifierParameterSpec(layer, property) !== undefined;
   if (parseShaderAnimationProperty(property))
     return shaderAnimationPropertySpec(layer.element, property) !== undefined;
+  if (parseScene3DAnimationProperty(property))
+    return (
+      layer.element.type === 'scene3d' &&
+      scene3dAnimationPropertySpec(layer.element, property) !== undefined
+    );
   if (parseEffectProperty(property))
     return typeof effectParameterSpec(layer.effects, property)?.default === 'number';
   if (property === 'blur') return getEffectStack(layer.effects).some((e) => e.legacy === 'blur');
@@ -166,6 +178,10 @@ export function animatablePropertyLabel(property: AnimatableLayerProperty, layer
   if (parseShaderAnimationProperty(property))
     return layer
       ? (shaderAnimationPropertySpec(layer.element, property)?.label ?? property)
+      : property;
+  if (parseScene3DAnimationProperty(property))
+    return layer?.element.type === 'scene3d'
+      ? (scene3dAnimationPropertySpec(layer.element, property)?.label ?? property)
       : property;
   const effectPath = parseEffectProperty(property);
   if (effectPath) {
@@ -189,6 +205,9 @@ export function getLayerAnimatableProperties(layer: Layer): AnimatableLayerPrope
   for (const property of numericEffectProperties(layer.effects)) properties.add(property);
   for (const property of numericModifierProperties(layer)) properties.add(property);
   for (const property of getShaderAnimatableProperties(layer.element)) properties.add(property);
+  if (layer.element.type === 'scene3d') {
+    for (const property of getScene3DAnimatableProperties(layer.element)) properties.add(property);
+  }
   const fill =
     layer.element.type === 'rectangle' ||
     layer.element.type === 'ellipse' ||
@@ -401,6 +420,8 @@ function staticPropertyValue(layer: Layer, property: AnimatableLayerProperty): n
   if (isRevealAnimationProperty(property)) return revealPropertyDefault(property);
   if (parseShaderAnimationProperty(property))
     return getShaderAnimationValue(layer.element, property);
+  if (parseScene3DAnimationProperty(property))
+    return layer.element.type === 'scene3d' ? getScene3DAnimationValue(layer.element, property) : 0;
   if (parseEffectProperty(property)) {
     const value = effectParameterValue(layer.effects, property);
     if (typeof value !== 'number')
@@ -461,7 +482,12 @@ export function getResolvedLayerAnimationTracks(layer: Layer): LayerAnimationTra
       tracks[property] = sortLayerPropertyKeyframes(existing);
       continue;
     }
-    if (property === 'sourceFrame' || parseShaderAnimationProperty(property)) continue;
+    if (
+      property === 'sourceFrame' ||
+      parseShaderAnimationProperty(property) ||
+      parseScene3DAnimationProperty(property)
+    )
+      continue;
     if (
       layer.animationTrackMode !== 'independent' &&
       TRANSFORM_ANIMATION_PROPERTIES.includes(property as keyof LayerTransform)

@@ -1,4 +1,5 @@
 import { createAsset, dataUriByteSize, type Asset } from '@ograf-editor/scene-model';
+import { loadExternalModelFile, useExternalAssetStore } from './externalAssetStore';
 
 export async function readMediaMetadata(
   file: File,
@@ -37,13 +38,37 @@ export async function readMediaMetadata(
 export async function prepareAssetImport(
   file: File,
 ): Promise<{ asset: Asset; width?: number; height?: number }> {
+  const extension = file.name.split('.').at(-1)?.toLowerCase() ?? '';
+  // 3D models (glTF/GLB) are NEVER bundled as base64 inside `.ogs` files.
+  // Instead they are referenced by relative folder path (`models/<file>`) while session bytes
+  // stay in the in-memory `externalAssetStore` for live editor preview and export packaging.
+  if (
+    extension === 'glb' ||
+    extension === 'gltf' ||
+    file.type === 'model/gltf-binary' ||
+    file.type === 'model/gltf+json'
+  ) {
+    const loaded = await loadExternalModelFile(file);
+    const asset = createAsset({
+      name: file.name,
+      kind: 'model3d',
+      dataUri: '',
+      sourcePath: loaded.sourcePath,
+      packagePath: loaded.sourcePath,
+      mimeType: loaded.mimeType,
+      originalFileName: file.name,
+      byteSize: loaded.byteSize,
+    });
+    useExternalAssetStore.getState().bindAssetIdToPath(asset.id, loaded.sourcePath);
+    return { asset };
+  }
+
   const dataUri = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result as string);
     reader.onerror = () => reject(reader.error ?? new Error('Failed to read file'));
     reader.readAsDataURL(file);
   });
-  const extension = file.name.split('.').at(-1)?.toLowerCase() ?? '';
   const fontMime = (
     { woff2: 'font/woff2', woff: 'font/woff', otf: 'font/otf', ttf: 'font/ttf' } as Record<
       string,

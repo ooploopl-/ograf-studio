@@ -38,6 +38,7 @@ const KINDS: { kind: NewLayerKind; label: string }[] = [
   { kind: 'path', label: 'Path' },
   { kind: 'pattern', label: 'Procedural Pattern' },
   { kind: 'image-sequence', label: 'Image Sequence' },
+  { kind: 'scene3d', label: '3D Scene' },
 ];
 
 function ElementIcon({ kind }: { kind: NewLayerKind }) {
@@ -94,6 +95,12 @@ function ElementIcon({ kind }: { kind: NewLayerKind }) {
           <path d="M3.5 7.5v11.2c0 1 .8 1.8 1.8 1.8h13.2" />
           <circle cx="10" cy="7.8" r="1.2" />
           <path d="m7.5 13 3-2.8 2.1 2 2-1.8 2.8 2.6" />
+        </>
+      )}
+      {kind === 'scene3d' && (
+        <>
+          <path d="M12 3.2 20 7.6v8.8L12 20.8 4 16.4V7.6z" />
+          <path d="M12 12 20 7.6M12 12 4 7.6M12 12v8.8" />
         </>
       )}
       {kind === 'lottie' && (

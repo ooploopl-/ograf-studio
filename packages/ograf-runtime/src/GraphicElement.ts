@@ -1,3 +1,4 @@
+import { configureThreeRuntimeUrl } from './scene3dRendering';
 import {
   hasTextAnimationSettings,
   textAnimationCarriesUpdate,
@@ -1922,6 +1923,7 @@ export abstract class GraphicElement extends HTMLElement implements Graphic {
         layer.element.type === 'ticker' ||
         (layer.element.type === 'image-sequence' && layer.element.frames.length > 0) ||
         (layer.element.type === 'lottie' && !!layer.element.animationData) ||
+        layer.element.type === 'scene3d' ||
         (layer.element.type === 'text' && !!layer.element.crawl) ||
         hasElementShaderPaint(layer.element) ||
         hasElementMediaPaint(layer.element) ||
@@ -1954,6 +1956,7 @@ export abstract class GraphicElement extends HTMLElement implements Graphic {
           if (
             element.type === 'ticker' ||
             element.type === 'lottie' ||
+            element.type === 'scene3d' ||
             (element.type === 'text' && !!element.crawl) ||
             hasElementShaderPaint(element) ||
             hasElementMediaPaint(element) ||
@@ -2012,6 +2015,7 @@ export abstract class GraphicElement extends HTMLElement implements Graphic {
         layer.element.type !== 'ticker' &&
         layer.element.type !== 'image-sequence' &&
         layer.element.type !== 'lottie' &&
+        layer.element.type !== 'scene3d' &&
         !(layer.element.type === 'text' && layer.element.crawl) &&
         !hasElementShaderPaint(layer.element) &&
         !hasElementMediaPaint(layer.element) &&
@@ -2035,6 +2039,7 @@ export abstract class GraphicElement extends HTMLElement implements Graphic {
         layer.element.type === 'ticker' ||
         layer.element.type === 'image-sequence' ||
         layer.element.type === 'lottie' ||
+        layer.element.type === 'scene3d' ||
         (layer.element.type === 'text' && !!layer.element.crawl) ||
         hasElementShaderPaint(layer.element) ||
         hasElementMediaPaint(layer.element)
@@ -2518,6 +2523,8 @@ export abstract class GraphicElement extends HTMLElement implements Graphic {
         ...(externalData && typeof externalData === 'object' ? externalData : {}),
       });
       await this.#initializeLogicFunctions();
+      if (this.activeDescriptor.threeRuntimeUrl)
+        configureThreeRuntimeUrl(this.activeDescriptor.threeRuntimeUrl);
       this.#remountAnimatedCanvasContent();
       this.#setContentRenderingMode();
       this.#renderAnimatedContentAt(0);

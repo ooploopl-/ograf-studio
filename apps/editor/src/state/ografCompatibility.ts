@@ -1,4 +1,5 @@
 import graphicRuntimeSource from '@ograf-editor/ograf-runtime/dist/graphic-runtime.js?raw';
+import threeRuntimeSource from '@ograf-editor/three-runtime/dist/three-runtime.js?raw';
 import {
   buildExportArtifactsWithRuntime,
   compileDescriptor,
@@ -50,6 +51,7 @@ import {
   resolveStudioRendererComposition,
   resolveStudioRendererProject,
 } from './studioRendererResolution';
+import { collectExternalExportFiles } from './externalAssetStore';
 
 export type { ExportArtifacts } from '@ograf-editor/codegen';
 
@@ -86,6 +88,10 @@ export function buildExportArtifacts(
     effectiveComposition,
     graphicRuntimeSource,
     profile,
+    {
+      threeRuntimeSource,
+      externalAssetFiles: collectExternalExportFiles(effectiveProject),
+    },
   );
 }
 

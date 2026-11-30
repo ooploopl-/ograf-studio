@@ -77,6 +77,8 @@ import {
 } from '@ograf-editor/ograf-runtime';
 import { LayerNode } from './LayerNode';
 import { PathEditor } from './PathEditor';
+import { Scene3DViewportOverlay } from './Scene3DViewportOverlay';
+import { useScene3DEditStore } from '../state/scene3DEditStore';
 import { PenTool } from './PenTool';
 import { usePenToolStore } from '../state/penToolStore';
 import { usePathEditStore } from '../state/pathEditStore';
@@ -143,7 +145,10 @@ import { shaderDropTargetIds } from './shaderDropTargets';
 import {
   applyCanvasBrandColor,
   canvasDropKind,
+  isGltfBundleDrop,
+  placeCanvasModelBundle,
   placeCanvasNonImage,
+  readDroppedFilesWithPaths,
 } from '../state/canvasFileDrop';
 import './Stage.css';
 
@@ -162,6 +167,7 @@ export function Stage({ style }: { style?: CSSProperties }) {
   const backdropColor = useCanvasBackdropStore((state) => state.color);
   const showPresentationBackground = useCanvasBackdropStore((state) => state.showPresentation);
   const pathLayerId = usePathEditStore((s) => s.layerId);
+  const editingScene3DLayerId = useScene3DEditStore((s) => s.activeLayerId);
   const penActive = usePenToolStore((s) => s.active);
   const placingReview = useReviewPlacementStore((s) => s.placing);
   const [pathDraft, setPathDraft] = useState<string | null>(null);
@@ -1676,13 +1682,29 @@ export function Stage({ style }: { style?: CSSProperties }) {
             event.stopPropagation();
             setDraggingImages(false);
             const files = [...event.dataTransfer.files];
+            const items = [...(event.dataTransfer.items ?? [])];
+            const hasDirectoryEntry = items.some((item) => {
+              const fn = (
+                item as DataTransferItem & {
+                  webkitGetAsEntry?: () => { isDirectory?: boolean } | null;
+                }
+              ).webkitGetAsEntry;
+              return typeof fn === 'function' && Boolean(fn.call(item)?.isDirectory);
+            });
             const bounds = pasteboardRef.current?.getBoundingClientRect();
-            if (!files.length || !bounds || imagePlacement.busy || fileDropBusy) return;
+            if (
+              (!files.length && !hasDirectoryEntry) ||
+              !bounds ||
+              imagePlacement.busy ||
+              fileDropBusy
+            )
+              return;
             const position = {
               x: (event.clientX - bounds.left) / zoom,
               y: (event.clientY - bounds.top) / zoom,
             };
-            const kind = canvasDropKind(files[0]!);
+            const firstFile = files[0];
+            const kind = firstFile ? canvasDropKind(firstFile) : 'unsupported';
             // Fonts can be dropped anywhere in a text box, including whitespace outside its glyphs.
             const textTarget =
               kind === 'font'
@@ -1701,7 +1723,26 @@ export function Stage({ style }: { style?: CSSProperties }) {
                 : undefined;
             const target = textTarget ?? layerAtPoint(event.clientX, event.clientY);
             setShaderDropError('');
-            if (files.every((file) => canvasDropKind(file) === 'image')) {
+            if (hasDirectoryEntry || isGltfBundleDrop(files)) {
+              const entriesPromise = readDroppedFilesWithPaths(event.dataTransfer);
+              setFileDropBusy(true);
+              void entriesPromise
+                .then((droppedEntries) => {
+                  if (!isGltfBundleDrop(droppedEntries)) {
+                    throw new Error(
+                      'Dropped folder does not contain any .glb or .gltf 3D model files.',
+                    );
+                  }
+                  return placeCanvasModelBundle(droppedEntries, position, target?.id);
+                })
+                .then((result) => {
+                  if (result.warning) setShaderDropError(result.warning);
+                })
+                .catch((cause: unknown) =>
+                  setShaderDropError(cause instanceof Error ? cause.message : String(cause)),
+                )
+                .finally(() => setFileDropBusy(false));
+            } else if (files.every((file) => canvasDropKind(file) === 'image')) {
               if (event.altKey && !target) {
                 setShaderDropError('Alt-drop an image onto an unlocked image object.');
                 return;
@@ -1712,7 +1753,7 @@ export function Stage({ style }: { style?: CSSProperties }) {
               });
             } else if (files.length !== 1) {
               setShaderDropError(
-                'Drop one video, font or Lottie file at a time, or drop a group of images.',
+                'Drop one video, font or Lottie file at a time, a glTF bundle/folder, or a group of images.',
               );
             } else {
               setFileDropBusy(true);
@@ -2090,6 +2131,7 @@ export function Stage({ style }: { style?: CSSProperties }) {
             !editingPath &&
             !penActive &&
             !inlineTextEditingLayerId &&
+            !editingScene3DLayerId &&
             !cropping && (
               <Moveable
                 key={isGroupSelection ? 'group-selection' : 'single-selection'}
@@ -2237,6 +2279,7 @@ export function Stage({ style }: { style?: CSSProperties }) {
           layerRefs={layerRefs}
           zoom={zoom}
         />
+        <Scene3DViewportOverlay layerRefs={layerRefs} />
         <CanvasZoomControls
           zoom={zoom}
           onZoomIn={() => requestStageZoom('in')}
@@ -2310,6 +2353,16 @@ export function Stage({ style }: { style?: CSSProperties }) {
                   (layer) => objectMenu.layerIds.includes(layer.id) && layer.isLocked,
                 ),
               onSelect: () => resetLayerCrops(objectMenu.layerIds),
+            },
+            {
+              id: 'edit-scene3d',
+              label: 'Edit 3D Scene',
+              disabled:
+                objectMenu.layerIds.length !== 1 ||
+                composition.layers.find((l) => l.id === objectMenu.layerIds[0])?.element.type !==
+                  'scene3d' ||
+                Boolean(composition.layers.find((l) => l.id === objectMenu.layerIds[0])?.isLocked),
+              onSelect: () => useScene3DEditStore.getState().enter(objectMenu.layerIds[0]!),
             },
             {
               id: 'edit-path',

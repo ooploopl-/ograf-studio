@@ -27,6 +27,7 @@ import {
   applyLayerEffectsFilter,
   disposeLayerEffects,
   applyAnimatedPaint,
+  applyScene3DTracks,
   disposeElementContent,
   lottieBackingSizeForLayer,
   shaderBackingSizeForLayer,
@@ -62,6 +63,8 @@ import { useTimelineStore } from '../state/timelineStore';
 import type { ShaderPreviewClock } from './shaderPreviewClock';
 import { useShaderParameterPreviewStore } from '../state/shaderParameterPreviewStore';
 import { useRendererPluginSettingsStore } from '../state/pluginSettingsStore';
+import { useExternalAssetStore } from '../state/externalAssetStore';
+import { useScene3DEditStore } from '../state/scene3DEditStore';
 import {
   inlineTextEditTarget,
   inlineTextValue,
@@ -156,6 +159,8 @@ export function LayerNode({
   const compositionLayers = composition.layers;
   const rendererPlugins = useMemo(() => rendererSnapshots ?? [], [rendererSnapshots]);
   const pluginPolicyRevision = useRendererPluginSettingsStore((state) => state.revision);
+  const externalAssetRevision = useExternalAssetStore((state) => state.revision);
+  const editingScene3D = useScene3DEditStore((state) => state.activeLayerId === layer.id);
   // Rules on any layer may drive this one; one shared evaluation serves every canvas node.
   const currentRuleEffect = editorVisualRuleEffects(
     compositionLayers,
@@ -486,12 +491,24 @@ export function LayerNode({
             : {}),
           ...(element.type === 'lottie' ? { lottieBackingSize } : {}),
           ...(hasShaderPaint || hasMediaPaint ? { shaderBackingSize, shaderStrokePadding } : {}),
+          ...(element.type === 'scene3d'
+            ? {
+                scene3dBackingSize: {
+                  width: Math.max(1, Math.round(transform.width)),
+                  height: Math.max(1, Math.round(transform.height)),
+                },
+              }
+            : {}),
         });
-        applyAnimatedPaint(host, layer.animationTracks, canvasFrame(compositionRef.current));
+        const currentRenderFrame = canvasFrame(compositionRef.current);
+        applyAnimatedPaint(host, layer.animationTracks, currentRenderFrame);
+        if (element.type === 'scene3d')
+          applyScene3DTracks(host, layer.animationTracks, currentRenderFrame);
         if (
           element.type === 'chart' ||
           element.type === 'lottie' ||
           element.type === 'ticker' ||
+          element.type === 'scene3d' ||
           hasShaderPaint ||
           hasMediaPaint
         )
@@ -519,6 +536,9 @@ export function LayerNode({
     editingInlineText,
     rendererPlugins,
     pluginPolicyRevision,
+    externalAssetRevision,
+    transform.width,
+    transform.height,
     chartMarkContent,
     shaderPreviewClock,
     isClock,
@@ -618,6 +638,7 @@ export function LayerNode({
       hasShaderPaint ||
       hasMediaPaint ||
       element.type === 'ticker' ||
+      element.type === 'scene3d' ||
       (element.type === 'text' && element.crawl)
     ) {
       let animationFrame: number | null = null;
@@ -632,6 +653,7 @@ export function LayerNode({
           // The master timeline and Stage's local-loop sampler own animated uniforms. This
           // independent clock advances iTime only, so a held loop's values are never replaced.
           const frame = canvasFrame(compositionRef.current);
+          if (element.type === 'scene3d') applyScene3DTracks(host, layer.animationTracks, frame);
           renderAnimatedElementAtTime(
             host,
             clockDisplayRef.current ?? element,
@@ -715,6 +737,7 @@ export function LayerNode({
     isClock,
     canvasViewMode,
     sourceFrameTrack,
+    layer.animationTracks,
   ]);
 
   useLayoutEffect(() => {
@@ -806,6 +829,7 @@ export function LayerNode({
       ref={registerRef}
       data-layer-id={layer.id}
       data-layer-name={layer.name}
+      data-scene3d-editing={editingScene3D ? 'true' : undefined}
       className={[
         'layer-node',
         isSelected && 'selected',
@@ -820,7 +844,7 @@ export function LayerNode({
       onMouseDown={(e) => {
         if (e.button !== 0) return;
         e.stopPropagation();
-        if (editingInlineText) return;
+        if (editingInlineText || editingScene3D) return;
         onSelect({
           additive: e.shiftKey,
           deep: e.ctrlKey || e.metaKey,
@@ -829,6 +853,13 @@ export function LayerNode({
         });
       }}
       onDoubleClick={(event) => {
+        if (element.type === 'scene3d' && !layer.isLocked && !editingScene3D) {
+          event.preventDefault();
+          event.stopPropagation();
+          onSelect({ additive: false, deep: true, clientX: event.clientX, clientY: event.clientY });
+          useScene3DEditStore.getState().enter(layer.id);
+          return;
+        }
         if (!allowInlineTextEditing || !inlineTarget || editingInlineText) return;
         event.preventDefault();
         event.stopPropagation();

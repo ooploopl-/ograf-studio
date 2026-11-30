@@ -1,3 +1,10 @@
+import {
+  applyScene3DTracks,
+  disposeScene3D,
+  mountScene3D,
+  renderScene3DAtTime,
+  waitForScene3DReady,
+} from './scene3dRendering';
 import { hasTextAnimation } from '@ograf-editor/scene-model';
 import {
   editablePathBounds,
@@ -420,6 +427,7 @@ export async function waitForElementContentReady(
   const failure = mounted.find((entry) => entry.error)?.error;
   if (failure) throw failure;
   await waitForChartsReady(root);
+  await waitForScene3DReady(root, gpuWork);
   await waitForShaderPaintContentReady(root);
   await waitForMediaPaintContentReady(root);
   await waitForShadersReady(root);
@@ -549,6 +557,7 @@ export function disposeElementContent(container: HTMLElement): void {
   }
   disposeLayerEffects(container);
   disposeChart(container);
+  disposeScene3D(container);
   forgetShaderAnimationBase(container);
   disposeShaderPaintContent(container);
   disposeMediaPaintContent(container);
@@ -595,6 +604,7 @@ export function applyAnimatedPaint(
   applyShaderPaintTracks(outerHost, tracks, frame);
   if (applyPatternPaint(container, tracks, frame)) return;
   const renderHost = shaderPaintBaseHost(outerHost) ?? outerHost;
+  if (applyScene3DTracks(outerHost, tracks, frame)) return;
   if (applyChartPaintTracks(renderHost, tracks, frame)) return;
   const serialized = renderHost.dataset?.ografBasePaint;
   const content = renderHost.firstElementChild as HTMLElement | null;
@@ -731,6 +741,12 @@ export function renderElementContent(
   // 0 as authored and capture an invisible picture.
   disposeLayerEffects(container);
   const previousContentOpacity = previousContent?.style.opacity ?? '';
+  if (element.type === 'scene3d' && container.dataset.ografScene3dHost === 'true') {
+    mountScene3D(container, element, {
+      ...(options.shaderBackingSize ? { backingSize: options.shaderBackingSize } : {}),
+    });
+    return;
+  }
   disposeElementContent(container);
   container.dataset.ografRenderedElement = JSON.stringify(element);
   rememberShaderAnimationBase(container, element);
@@ -775,6 +791,12 @@ export function renderElementContent(
       }
       case 'chart': {
         mountChart(container, element, options);
+        break;
+      }
+      case 'scene3d': {
+        mountScene3D(container, element, {
+          ...(options.shaderBackingSize ? { backingSize: options.shaderBackingSize } : {}),
+        });
         break;
       }
       case 'rectangle': {
@@ -1428,6 +1450,10 @@ export function renderAnimatedElementAtTime(
   )
     return;
   if (renderShaderPaintAtTime(container, elapsedMs, baseElapsedMs, sequenceFrameOptions)) return;
+  if (element.type === 'scene3d') {
+    renderScene3DAtTime(container, elapsedMs);
+    return;
+  }
   if (element.type === 'chart') {
     const frameRate = Math.max(1, Number(container.dataset.ografFrameRate) || 25);
     renderChartAnimationAtFrame(container, element, (elapsedMs / 1000) * frameRate);

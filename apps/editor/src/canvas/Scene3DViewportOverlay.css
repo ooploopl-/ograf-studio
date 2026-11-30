@@ -1,0 +1,98 @@
+.scene3d-viewport-capture {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  cursor: grab;
+  outline: 2px solid var(--accent, #4f8cff);
+  outline-offset: -1px;
+  touch-action: none;
+}
+
+.scene3d-viewport-capture:active {
+  cursor: grabbing;
+}
+
+.scene3d-viewport-hud {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface-panel, #181a1f) 92%, transparent);
+  border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.14));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(8px);
+  color: var(--text-primary, #e8ecf2);
+  font-size: 11px;
+  user-select: none;
+}
+
+.scene3d-hud-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(79, 140, 255, 0.2);
+  border: 1px solid rgba(79, 140, 255, 0.45);
+  color: #8ab8ff;
+  font-weight: 600;
+  font-size: 10px;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.scene3d-hud-group {
+  display: inline-flex;
+  border-radius: 5px;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.12));
+}
+
+.scene3d-hud-group button,
+.scene3d-hud-btn,
+.scene3d-hud-done {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary, #b9c2cf);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 4px 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.scene3d-hud-group button:hover,
+.scene3d-hud-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-primary, #ffffff);
+}
+
+.scene3d-hud-group button.is-active,
+.scene3d-hud-btn.is-active {
+  background: var(--accent, #4f8cff);
+  color: #ffffff;
+}
+
+.scene3d-hud-btn {
+  border-radius: 5px;
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.12));
+}
+
+.scene3d-hud-done {
+  border-radius: 5px;
+  background: rgba(82, 196, 128, 0.2);
+  border: 1px solid rgba(82, 196, 128, 0.5);
+  color: #8ce5ad;
+  font-weight: 600;
+}
+
+.scene3d-hud-done:hover {
+  background: rgba(82, 196, 128, 0.32);
+  color: #ffffff;
+}

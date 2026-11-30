@@ -201,6 +201,7 @@ export const BINDABLE_PROPERTIES: Record<ElementType, BindableProperty[]> = {
   lottie: [],
   audio: [],
   shader: [],
+  scene3d: [],
 };
 
 /** Bound designer controls show the current field values without applying runtime visual rules. */

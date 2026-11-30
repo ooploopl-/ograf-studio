@@ -2387,12 +2387,19 @@ export function createOGrafToolRecords(
           'pattern',
           'image-sequence',
           'lottie',
+          'scene3d',
         ],
         paintSchemas: {
           shader: SHADER_PAINT_CAPABILITIES,
           media: MEDIA_PAINT_CAPABILITIES,
         },
         elementSchemas: {
+          scene3d: {
+            authoring:
+              'Three.js WebGPU 3D layer (automatic WebGL2 fallback). Owns camera, environment, lights, nodes (primitive|model|group), materials (PBR or TSL node graph), and renderSettings. glTF/GLB models are referenced from the project folder via Asset.sourcePath (never base64-embedded in .ogs).',
+            animationProperties:
+              'camera.position.[xyz], camera.target.[xyz], camera.fov, nodes.<id>.(position|rotation|scale).[xyz], nodes.<id>.clipTime, nodes.<id>.morph.<name>, lights.<id>.intensity, lights.<id>.position.[xyz], materials.<id>.pbr.(metalness|roughness|opacity|emissiveIntensity|clearcoat|transmission|ior), materials.<id>.params.<name>',
+          },
           ticker: {
             authoring:
               'Native mixed-content ticker. add_layer kind:"ticker" and create_recipe recipe:"ticker" use the same ticker element; update_element.patch edits its feed, direction, edge fades and update policy.',
@@ -3951,6 +3958,7 @@ export function createOGrafToolRecords(
               'image-sequence',
               'lottie',
               'chart',
+              'scene3d',
             ]),
           )
           .min(1)
